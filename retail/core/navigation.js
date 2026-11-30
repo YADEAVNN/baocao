@@ -1,6 +1,6 @@
 window.NavigationGroups = [
   { id: 'MAIN', title: 'TỔNG QUAN & CÔNG VIỆC' },
-  { id: 'KPI', title: 'KPI THÁNG' },
+  // { id: 'KPI', title: 'KPI THÁNG' }, // Tạm ẩn, sau này cần dùng chỉ cần bỏ dấu // ở đầu dòng
   { id: 'DATA', title: 'SỐ LIỆU' },
   { id: 'ADMIN', title: 'GIAO DIỆN ADMIN' }
 ];

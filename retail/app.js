@@ -181,6 +181,84 @@ window.App = {
     }
   },
 
+  openChangePasswordModal() {
+    const prefillEmail = document.getElementById('loginEmail')?.value.trim() || '';
+    document.getElementById('modal-title').innerText = 'Đổi Mật Khẩu Tài Khoản';
+    document.getElementById('modal-body').innerHTML = `
+      <form onsubmit="App.handleChangePasswordSubmit(event)" class="space-y-3.5 text-xs">
+        <div id="chg-pwd-alert" class="hidden p-3 rounded-xl font-bold border"></div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Email tài khoản *</label>
+          <input id="chg-pwd-email" type="email" required value="${prefillEmail}" placeholder="Nhập email..." class="w-full p-2.5 rounded-xl border font-semibold focus:outline-none focus:border-[#F26522]" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Mật khẩu cũ *</label>
+          <div class="relative">
+            <input id="chg-pwd-old" type="password" required placeholder="Nhập mật khẩu hiện tại..." class="w-full p-2.5 pr-10 rounded-xl border font-semibold focus:outline-none focus:border-[#F26522]" />
+            <button type="button" onclick="App.togglePasswordVisibility('chg-pwd-old', 'chgOldEyeIcon')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
+              <i id="chgOldEyeIcon" class="fa-solid fa-eye text-sm"></i>
+            </button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Mật khẩu mới *</label>
+          <div class="relative">
+            <input id="chg-pwd-new" type="password" required placeholder="Nhập mật khẩu mới..." class="w-full p-2.5 pr-10 rounded-xl border font-semibold focus:outline-none focus:border-[#F26522]" />
+            <button type="button" onclick="App.togglePasswordVisibility('chg-pwd-new', 'chgNewEyeIcon')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
+              <i id="chgNewEyeIcon" class="fa-solid fa-eye text-sm"></i>
+            </button>
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-600 mb-1">Xác nhận mật khẩu mới *</label>
+          <div class="relative">
+            <input id="chg-pwd-confirm" type="password" required placeholder="Nhập lại mật khẩu mới..." class="w-full p-2.5 pr-10 rounded-xl border font-semibold focus:outline-none focus:border-[#F26522]" />
+            <button type="button" onclick="App.togglePasswordVisibility('chg-pwd-confirm', 'chgConfirmEyeIcon')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
+              <i id="chgConfirmEyeIcon" class="fa-solid fa-eye text-sm"></i>
+            </button>
+          </div>
+        </div>
+        <div class="pt-3 border-t flex justify-end gap-2">
+          <button type="button" onclick="App.closeModal()" class="px-4 py-2 rounded-xl border font-bold hover:bg-slate-50 cursor-pointer">Hủy</button>
+          <button type="submit" class="btn-3d-orange px-5 py-2 rounded-xl font-extrabold cursor-pointer">Xác Nhận Đổi</button>
+        </div>
+      </form>
+    `;
+    const modal = document.getElementById('global-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  },
+
+  async handleChangePasswordSubmit(e) {
+    e.preventDefault();
+    const email = document.getElementById('chg-pwd-email').value.trim();
+    const oldPass = document.getElementById('chg-pwd-old').value;
+    const newPass = document.getElementById('chg-pwd-new').value;
+    const confirmPass = document.getElementById('chg-pwd-confirm').value;
+    const alertBox = document.getElementById('chg-pwd-alert');
+
+    const showErr = (msg) => {
+      alertBox.className = 'p-3 rounded-xl font-bold border bg-rose-50 text-rose-700 border-rose-300';
+      alertBox.innerText = msg;
+    };
+
+    if (newPass !== confirmPass) {
+      return showErr('Mật khẩu xác nhận không khớp!');
+    }
+
+    try {
+      await window.SupabaseService.changePassword(email, oldPass, newPass);
+      this.closeModal();
+      const loginEmailEl = document.getElementById('loginEmail');
+      const loginPwdEl = document.getElementById('loginPassword');
+      if (loginEmailEl) loginEmailEl.value = email;
+      if (loginPwdEl) loginPwdEl.value = '';
+      this.showAuthMessage('Đổi mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.');
+    } catch (err) {
+      showErr(err.message || 'Đổi mật khẩu thất bại!');
+    }
+  },
+
   applyRoleAndRegionLock() {
     const regionFilter = document.getElementById('filter-region');
     const roleBadge = document.getElementById('header-role-badge');

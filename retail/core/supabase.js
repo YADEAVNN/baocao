@@ -75,7 +75,6 @@ window.SupabaseService = {
 
     // Ghi trực tiếp vào bảng `profiles` trên Supabase của bạn
     if (this.isConnected) {
-      // Kiểm tra trùng email trên bảng profiles
       const { data: existing } = await this.client
         .from('profiles')
         .select('email')
@@ -97,7 +96,6 @@ window.SupabaseService = {
 
       const { error: insertErr } = await this.client.from('profiles').insert([payload]);
       if (insertErr) {
-        // Nếu người dùng chưa kịp chạy lệnh SQL thêm cột status/password thì vẫn insert 5 cột cơ bản hiện có trên ảnh 2
         const fallbackPayload = {
           id: newId,
           full_name: newProfile.fullName,
@@ -123,22 +121,23 @@ window.SupabaseService = {
     return newProfile;
   },
 
-  // 2. ĐĂNG NHẬP (KIỂM TRA TÀI KHOẢN ADMIN GỐC & KIỂM TRA TRẠNG THÁI ĐÃ DUYỆT HAY CHƯA)
+  // 2. ĐĂNG NHẬP (Tự động kiểm tra mật khẩu mới nhất của cả Admin lẫn User)
   async signIn(email, password) {
     const cleanEmail = email.trim().toLowerCase();
-
-    // Ưu tiên 1: Tài khoản Admin tối cao theo yêu cầu của bạn
-    if (cleanEmail === 'admin@gmail.com') {
-      if (password !== '123456') {
-        throw new Error('Mật khẩu Admin không chính xác!');
-      }
-      return this.defaultAdmin;
-    }
-
-    // Ưu tiên 2: Kiểm tra trực tiếp từ bảng `profiles` trên Supabase
     const allProfiles = await this.fetchAllProfiles();
     const user = allProfiles.find(u => u.email.toLowerCase() === cleanEmail);
 
+    // Ưu tiên 1: Tài khoản Admin tối cao (hỗ trợ mật khẩu mới sau khi đổi)
+    if (cleanEmail === 'admin@gmail.com') {
+      const adminProfile = user || this.defaultAdmin;
+      const expectedPass = adminProfile.password || '123456';
+      if (password !== expectedPass) {
+        throw new Error('Mật khẩu Admin không chính xác!');
+      }
+      return adminProfile;
+    }
+
+    // Ưu tiên 2: Các tài khoản nhân viên trên Supabase
     if (!user) {
       throw new Error('Tài khoản không tồn tại! Vui lòng bấm "Đăng ký ngay" bên dưới.');
     }
@@ -147,7 +146,6 @@ window.SupabaseService = {
       throw new Error('Mật khẩu không chính xác!');
     }
 
-    // CHẶN ĐĂNG NHẬP NẾU CHƯA ĐƯỢC ADMIN DUYỆT
     if (user.status === 'PENDING') {
       throw new Error('Tài khoản của bạn đã đăng ký thành công nhưng ĐANG CHỜ ADMIN PHÊ DUYỆT!');
     }
@@ -157,6 +155,24 @@ window.SupabaseService = {
     }
 
     return user;
+  },
+
+  // 2B. ĐỔI MẬT KHẨU (Yêu cầu nhập đúng Email + Mật khẩu cũ)
+  async changePassword(email, oldPassword, newPassword) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !oldPassword || !newPassword) {
+      throw new Error('Vui lòng nhập đầy đủ Email, mật khẩu cũ và mật khẩu mới!');
+    }
+    if (newPassword.length < 4) {
+      throw new Error('Mật khẩu mới phải có ít nhất 4 ký tự!');
+    }
+
+    // Xác thực mật khẩu cũ trước khi cho đổi
+    await this.signIn(cleanEmail, oldPassword);
+
+    // Cập nhật mật khẩu mới lên LocalStorage & Supabase
+    await this.updateProfileOnSupabase(cleanEmail, { password: newPassword });
+    return true;
   },
 
   // 3. LẤY DANH SÁCH TÀI KHOẢN TỪ BẢNG `profiles` SUPABASE CHO MÀN HÌNH DUYỆT CỦA ADMIN
@@ -170,7 +186,6 @@ window.SupabaseService = {
       if (error || !data) return localList;
 
       const mapped = data.map(row => {
-        // Giải mã trường hợp bảng chưa thêm cột status riêng
         let regionVal = row.region || 'SOUTH';
         let statusVal = row.status || 'ACTIVE';
         let passVal = row.password || '123456';
@@ -181,7 +196,6 @@ window.SupabaseService = {
           statusVal = parts[1] || 'PENDING';
           passVal = parts[2] || '123456';
         } else if (!row.status) {
-          // Nếu dòng trên Supabase chưa có cột status, đối chiếu với trạng thái lưu tạm
           const localMatch = localList.find(l => l.email.toLowerCase() === (row.email || '').toLowerCase());
           statusVal = localMatch ? localMatch.status : 'PENDING';
           passVal = localMatch?.password || '123456';
@@ -199,9 +213,10 @@ window.SupabaseService = {
         };
       });
 
-      // Luôn đảm bảo có tài khoản admin@gmail.com
+      // Luôn đảm bảo có tài khoản admin@gmail.com (giữ mật khẩu local nếu chưa có trên Cloud)
       if (!mapped.some(u => u.email === 'admin@gmail.com')) {
-        mapped.unshift(this.defaultAdmin);
+        const localAdmin = localList.find(u => u.email.toLowerCase() === 'admin@gmail.com') || this.defaultAdmin;
+        mapped.unshift(localAdmin);
       }
 
       this.saveLocalProfiles(mapped);
@@ -211,7 +226,7 @@ window.SupabaseService = {
     }
   },
 
-  // 4. ADMIN DUYỆT / KHÓA / SỬA TÀI KHOẢN TRÊN SUPABASE
+  // 4. ADMIN DUYỆT / KHÓA / SỬA TÀI KHOẢN / ĐỔI MẬT KHẨU TRÊN SUPABASE
   async updateProfileOnSupabase(email, updates) {
     const cleanEmail = email.toLowerCase();
     const localList = this.getLocalProfiles();
@@ -226,21 +241,22 @@ window.SupabaseService = {
     const target = localList.find(u => u.email.toLowerCase() === cleanEmail);
     if (!target) return false;
 
-    // Cập nhật lên bảng `profiles` của Supabase
+    // Dùng upsert để nếu admin@gmail.com chưa có dòng nào trên Supabase thì tự tạo luôn
     const { error } = await this.client
       .from('profiles')
-      .update({
+      .upsert([{
+        id: target.id,
         full_name: target.fullName,
+        email: cleanEmail,
         role: target.role,
         region: target.assignedRegion,
         status: target.status,
         password: target.password
-      })
-      .eq('email', cleanEmail);
+      }], { onConflict: 'email' });
 
     if (error) {
-      // Dự phòng nếu bảng chưa chạy lệnh ALTER TABLE thêm cột status
-      await this.client
+      // Dự phòng nếu bảng chưa có cột status/password hoặc chưa đặt unique constraint trên email
+      const { error: updErr } = await this.client
         .from('profiles')
         .update({
           full_name: target.fullName,
@@ -248,6 +264,18 @@ window.SupabaseService = {
           region: `${target.assignedRegion}|${target.status}|${target.password}`
         })
         .eq('email', cleanEmail);
+
+      if (updErr) {
+        await this.client
+          .from('profiles')
+          .insert([{
+            id: target.id,
+            full_name: target.fullName,
+            email: cleanEmail,
+            role: target.role,
+            region: `${target.assignedRegion}|${target.status}|${target.password}`
+          }]);
+      }
     }
     return true;
   },

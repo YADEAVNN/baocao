@@ -135,13 +135,13 @@
 
             <div class="mt-6 text-center space-y-2 text-xs">
               <div class="flex items-center justify-center gap-3 text-slate-500 font-semibold">
-                <button type="button" onclick="App.showAuthMessage('Vui lòng nhập Email và liên hệ Admin để đổi mật khẩu.')" class="hover:text-slate-800 dark:hover:text-white">Đổi mật khẩu?</button>
+                <button type="button" onclick="App.openChangePasswordModal()" class="hover:text-slate-800 dark:hover:text-white cursor-pointer">Đổi mật khẩu?</button>
                 <span class="text-slate-300">|</span>
-                <button type="button" onclick="App.showAuthMessage('Hệ thống sẽ gửi yêu cầu cấp lại mật khẩu tới Admin.')" class="hover:text-slate-800 dark:hover:text-white">Quên mật khẩu?</button>
+                <button type="button" onclick="App.showAuthMessage('Vui lòng liên hệ Admin để được cấp lại mật khẩu mới.')" class="hover:text-slate-800 dark:hover:text-white cursor-pointer">Quên mật khẩu?</button>
               </div>
               <div class="text-slate-400 font-medium pt-1">
                 Chưa có tài khoản?
-                <button type="button" onclick="App.switchAuthMode('REGISTER')" class="text-[#F26522] font-extrabold hover:underline ml-1">Đăng ký ngay</button>
+                <button type="button" onclick="App.switchAuthMode('REGISTER')" class="text-[#F26522] font-extrabold hover:underline ml-1 cursor-pointer">Đăng ký ngay</button>
               </div>
             </div>
           </div>
@@ -369,8 +369,8 @@
     </div>
   </div>
 
-  <!-- MODAL CHI TIẾT DÙNG CHUNG -->
-  <div id="global-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-md hidden items-center justify-center z-50 p-4">
+  <!-- MODAL CHI TIẾT DÙNG CHUNG (z-[60] để luôn nổi trên màn hình đăng nhập) -->
+  <div id="global-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-md hidden items-center justify-center z-[60] p-4">
     <div class="card-3d rounded-3xl max-w-5xl w-full p-6 max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-slate-200 dark:border-slate-700 pb-3 mb-4">
         <h3 id="modal-title" class="text-lg font-extrabold text-slate-900 dark:text-white"></h3>

@@ -17,7 +17,7 @@ window.AdminShopsModule = {
     return Boolean(window.XLSX);
   },
 
-  getList() {
+  getRawList() {
     const saved = localStorage.getItem('yadea_admin_shops_db');
     if (saved) {
       try {
@@ -33,6 +33,59 @@ window.AdminShopsModule = {
     return [
       { region: 'BẮC TRUNG BỘ', mien: 'Miền Bắc 北部', svn: 'SVN90011', dvn: 'DVN900002', name: 'Yadea Shop Nam Thành Đạt', province: 'Ninh Bình', ward: '', shopType: 'A形象店', sale: 'Hoàng Kim Anh', gdKhuVuc: 'Nông Đức Long', gdMien: 'Vũ Đức Hưng', supervisor: 'Vũ Đức Hưng', isVip: true, so2025: {}, so2026: {} }
     ];
+  },
+
+  getList(bypassAuthFilter = false) {
+    const allShops = this.getRawList();
+    if (bypassAuthFilter) return allShops;
+
+    const st = window.AppState;
+    // Admin hoặc lúc chưa đăng nhập sẽ giữ nguyên toàn bộ danh sách
+    if (!st || !st.isAuthenticated || st.role === 'ADMIN') {
+      return allShops;
+    }
+
+    const norm = (str) => {
+      if (window.AppUtils && typeof window.AppUtils.normalizePersonName === 'function') {
+        return window.AppUtils.normalizePersonName(str);
+      }
+      return String(str || '')
+        .replace(/[\u4e00-\u9fa5]/g, '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/gi, 'd')
+        .toUpperCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
+
+    const userNorm = norm(st.userName);
+    const assignedRegion = st.assignedRegion || 'ALL';
+
+    // 1. Giám sát -> Chỉ thấy các khu vực & shop do chính Giám sát đó phụ trách
+    if (st.role === 'SUPERVISOR' && userNorm) {
+      const matched = allShops.filter(s => norm(s.supervisor || s.gdMien) === userNorm);
+      if (matched.length > 0) return matched;
+    }
+
+    // 2. Giám đốc Khu vực -> Chỉ thấy các shop thuộc Khu vực mình quản lý
+    if (st.role === 'REGIONAL_DIRECTOR' && userNorm) {
+      const matched = allShops.filter(s => norm(s.gdKhuVuc || s.director) === userNorm);
+      if (matched.length > 0) return matched;
+    }
+
+    // 3. Nhân viên Sale -> Chỉ thấy các shop mình phụ trách
+    if (st.role === 'SALE' && userNorm) {
+      const matched = allShops.filter(s => norm(s.sale) === userNorm);
+      if (matched.length > 0) return matched;
+    }
+
+    // Dự phòng: Nếu tên tài khoản chưa khớp tên trên file Shop -> lọc theo Miền (Bắc/Nam)
+    if (assignedRegion !== 'ALL') {
+      return allShops.filter(s => this.mapRegionEnum(s.mien, s.region) === assignedRegion);
+    }
+
+    return allShops;
   },
 
   saveList(list) {
@@ -313,7 +366,7 @@ window.AdminShopsModule = {
       const isStandardExport = (dvnColIdx === 2);
       const cleanStr = (val) => (val === null || val === undefined) ? '' : String(val).normalize('NFC').trim();
 
-      const existingList = this.getList();
+      const existingList = this.getList(true);
       const existingMap = new Map(existingList.map(item => [String(item.dvn).trim(), item]));
 
       const parsedShops = [];
@@ -498,7 +551,7 @@ window.AdminShopsModule = {
   },
 
   openEditShopModal(dvnCode) {
-    const list = this.getList();
+    const list = this.getList(true);
     const shop = list.find(s => String(s.dvn) === String(dvnCode));
     if (!shop) return;
 
@@ -562,7 +615,7 @@ window.AdminShopsModule = {
   },
 
   async saveShopEdit(dvnCode) {
-    const list = this.getList();
+    const list = this.getList(true);
     const idx = list.findIndex(s => String(s.dvn) === String(dvnCode));
     if (idx < 0) return;
 
@@ -642,7 +695,6 @@ window.AdminShopsModule = {
     const mixData = dbObj.data || {};
     const isImporting = window.SOChartModule.isImportingMix;
 
-    // Tổng hợp thống kê toàn bộ dữ liệu sản phẩm đã Import
     const allPeriodsSet = new Set();
     const modelTotals = new Map();
     const shopRows = [];
@@ -713,7 +765,7 @@ window.AdminShopsModule = {
             </h4>
           </div>
           <p class="text-xs text-slate-500">
-            Tải lên file Excel chi tiết xuất từ Cloud Sale (cột <code>录单时间</code>, <code>门店编码</code> DVN, <code>车型名称</code> Tên xe). Dữ liệu sau khi nạp sẽ tự động vẽ <strong>Biểu đồ Tròn</strong> bên mục <strong>8. Biểu đồ S.O</strong>.
+            Tải lên file Excel chi tiết xuất từ Cloud Sale (cột <code>录单时间</code>, <code>门店编码</code> DVN, <code>车型名称</code> Tên xe). Dữ liệu sau khi nạp sẽ tự động vẽ <strong>Biểu đồ Tròn</strong> bên mục <strong>Biểu đồ S.O</strong>.
           </p>
         </div>
 
@@ -739,14 +791,13 @@ window.AdminShopsModule = {
             class="px-4 py-2.5 rounded-xl bg-[#111625] hover:bg-slate-800 text-white font-extrabold flex items-center gap-1.5 transition cursor-pointer"
           >
             <i class="fa-solid fa-chart-pie text-amber-400"></i>
-            <span>Xem Biểu Đồ Tròn (Mục 8)</span>
+            <span>Xem Biểu Đồ Tròn</span>
           </button>
         </div>
       </div>
 
       ${grandTotalCars > 0 ? `
         <div class="p-5 space-y-5">
-          <!-- Tóm tắt các dòng xe đã rút gọn -->
           <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
             <div class="p-3.5 rounded-2xl bg-orange-50 border border-orange-200">
               <div class="text-[10px] font-extrabold uppercase text-slate-500">TỔNG XE ĐÃ ĐỒNG BỘ</div>
@@ -769,7 +820,6 @@ window.AdminShopsModule = {
             `).join('')}
           </div>
 
-          <!-- Bảng kiểm tra cơ cấu sản phẩm từng Shop -->
           <div class="overflow-x-auto max-h-[52vh] rounded-xl border border-slate-200">
             <table class="w-full text-left border-collapse text-xs">
               <thead class="sticky top-0 bg-slate-100 text-slate-700 uppercase font-extrabold border-b">
@@ -819,7 +869,7 @@ window.AdminShopsModule = {
           </div>
           <div class="text-sm font-extrabold text-slate-800 uppercase">Chưa Có Dữ Liệu Cơ Cấu Sản Phẩm</div>
           <p class="text-xs text-slate-500 max-w-lg mx-auto">
-            Bấm nút <strong>"Chọn File Excel Chi Tiết Sản Phẩm"</strong> màu cam ở trên để tải file Excel xuất từ hệ thống. Hệ thống sẽ tự động cắt bỏ màu sắc trong ngoặc và đồng bộ sang biểu đồ tròn ở mục 8.
+            Bấm nút <strong>"Chọn File Excel Chi Tiết Sản Phẩm"</strong> màu cam ở trên để tải file Excel xuất từ hệ thống. Hệ thống sẽ tự động cắt bỏ màu sắc trong ngoặc và đồng bộ sang biểu đồ tròn.
           </p>
         </div>
       `}
@@ -852,7 +902,7 @@ window.AdminShopsModule = {
         onchange="AdminShopsModule.handleMonthlySOFileUpload(event)"
       />
 
-      <!-- KHỐI HEADER & CHUYỂN 3 TAB TRONG MỤC 12. DANH SÁCH SHOP -->
+      <!-- KHỐI HEADER & CHUYỂN 3 TAB TRONG MỤC DANH SÁCH SHOP -->
       <div class="card-3d p-6 mb-6 bg-white flex flex-col items-center justify-between space-y-5 rounded-2xl shadow-sm border border-slate-100">
         <div class="text-center space-y-1">
           <h2 class="text-2xl font-black text-[#172033]">Quản Trị Hệ Thống Cửa Hàng, Sell-Out & Cơ Cấu Sản Phẩm</h2>

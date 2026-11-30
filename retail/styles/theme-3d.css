@@ -130,7 +130,7 @@ html.dark .input-3d-well {
   filter: drop-shadow(0 14px 18px rgba(242, 101, 34, 0.38));
 }
 
-/* Thanh ngang 3D Extruded (Dùng cho Tiến độ KPI各Giám sát & Top Shop) */
+/* Thanh ngang 3D Extruded */
 .hbar-3d-bar {
   position: relative;
   background: linear-gradient(90deg, #2563eb 0%, #3b82f6 65%, #38bdf8 100%);
@@ -142,7 +142,7 @@ html.dark .input-3d-well {
   transition: all 0.4s ease;
 }
 
-/* Nâng cấp Bảng Dữ Liệu 3D (Cho mục 2. Việc cần làm, 4. Quản lý cửa hàng, 6. Phân loại...) */
+/* Nâng cấp Bảng Dữ Liệu 3D */
 table thead tr {
   background: linear-gradient(180deg, rgba(241, 245, 249, 0.9) 0%, rgba(226, 232, 240, 0.6) 100%) !important;
   border-bottom: 2px solid rgba(148, 163, 184, 0.3) !important;
@@ -166,4 +166,76 @@ table tbody tr:hover {
 @keyframes floatSlow {
   0%, 100% { transform: translateY(0px); }
   50% { transform: translateY(-5px); }
+}
+
+/* =====================================================================
+   TỐI ƯU GIAO DIỆN ĐIỆN THOẠI (MOBILE RESPONSIVE < 768px)
+   Không làm thay đổi bất kỳ chi tiết nào trên PC và Tablet
+====================================================================== */
+@media (max-width: 767px) {
+  /* 1. Biến Sidebar thành Menu trượt (Off-canvas Drawer) trả lại 100% màn hình */
+  #sidebar {
+    position: fixed !important;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 272px !important;
+    max-width: 82vw;
+    z-index: 60 !important;
+    transform: translateX(-100%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+  #sidebar.mobile-open {
+    transform: translateX(0) !important;
+  }
+
+  /* 2. Thanh Header gọn 1 dòng, không bao giờ rớt dòng đè chữ */
+  #header-breadcrumb {
+    font-size: 13px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 58vw;
+  }
+  #header-breadcrumb > span:nth-child(1),
+  #header-breadcrumb > span:nth-child(2),
+  #header-breadcrumb > span:nth-child(4) {
+    display: none !important;
+  }
+
+  #top-header-filter-bar {
+    padding: 8px 12px !important;
+  }
+
+  /* 3. Giảm khoảng đệm dư thừa để nội dung rộng rãi hơn */
+  #app-viewport {
+    padding: 12px !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #app-viewport .card-3d {
+    padding: 14px !important;
+    border-radius: 16px !important;
+  }
+  #app-viewport .card-3d:hover {
+    transform: none !important;
+  }
+
+  /* 4. Biểu đồ Tròn Product Mix giữ kích thước đủ đọc, vuốt ngang mượt mà */
+  svg[viewBox="0 0 540 340"] {
+    min-width: 440px !important;
+  }
+
+  /* 5. Modal & Màn hình đăng nhập cuộn mượt khi bàn phím điện thoại bật lên */
+  #loginModal {
+    align-items: flex-start !important;
+    overflow-y: auto !important;
+    padding: 12px !important;
+  }
+  #global-modal {
+    padding: 10px !important;
+  }
+  #global-modal > .card-3d {
+    padding: 16px !important;
+    max-height: 92vh !important;
+  }
 }

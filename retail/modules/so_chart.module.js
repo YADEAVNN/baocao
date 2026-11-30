@@ -701,7 +701,7 @@ window.SOChartModule = {
               </div>
             </div>
 
-            <!-- Cột Phải (6 phần): Danh sách xếp hạng từng mẫu xe -->
+            <!-- Cột Phải (6 phần): Danh sách xếp hạng từng mẫu xe (hiển thị đầy đủ tên không bị cắt ...) -->
             <div class="lg:col-span-6 space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
               <div class="flex items-center justify-between text-xs font-extrabold text-slate-500 uppercase px-1">
                 <span>Thứ hạng & Tên sản phẩm (Rút gọn)</span>
@@ -711,11 +711,11 @@ window.SOChartModule = {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 ${topModels.map((item, idx) => `
                   <div class="p-3 rounded-2xl border border-slate-200/90 bg-white dark:bg-slate-800/60 space-y-1.5 shadow-sm hover:border-[#F26522] transition">
-                    <div class="flex items-center justify-between gap-2">
-                      <div class="flex items-center gap-2 truncate">
-                        <span class="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm" style="background:${item.style.hex}"></span>
-                        <span class="font-mono text-[11px] font-bold text-slate-400">#${idx + 1}</span>
-                        <span class="font-extrabold text-sm text-slate-900 dark:text-white truncate" title="${item.model}">${item.model}</span>
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="flex items-start gap-2 min-w-0">
+                        <span class="w-3.5 h-3.5 mt-0.5 rounded-full shrink-0 shadow-sm" style="background:${item.style.hex}"></span>
+                        <span class="font-mono text-[11px] font-bold text-slate-400 shrink-0 mt-0.5">#${idx + 1}</span>
+                        <span class="font-extrabold text-xs leading-snug text-slate-900 dark:text-white break-words" title="${item.model}">${item.model}</span>
                       </div>
                       <div class="flex items-center gap-1.5 font-mono shrink-0">
                         <span class="font-black text-sm text-slate-900 dark:text-white">${item.qty.toLocaleString()}</span>

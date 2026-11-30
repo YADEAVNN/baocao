@@ -33,6 +33,8 @@ window.App = {
   },
 
   async init() {
+    this.initMobileUI();
+
     if (window.SupabaseService) {
       window.SupabaseService.init();
     }
@@ -63,6 +65,67 @@ window.App = {
     this.translateStaticDOM();
   },
 
+  // Tự động khởi tạo nút Menu ☰ và nền mờ cho giao diện điện thoại (không ảnh hưởng PC/Tablet)
+  initMobileUI() {
+    const breadcrumb = document.getElementById('header-breadcrumb');
+    const headerLeft = breadcrumb?.parentElement;
+    const headerRow = headerLeft?.parentElement;
+
+    if (headerRow) {
+      headerRow.classList.add('px-3', 'sm:px-6');
+    }
+
+    if (headerLeft && !document.getElementById('mobile-menu-btn')) {
+      const btn = document.createElement('button');
+      btn.id = 'mobile-menu-btn';
+      btn.type = 'button';
+      btn.className = 'md:hidden w-9 h-9 rounded-xl bg-[#111625] text-white flex items-center justify-center shrink-0 shadow cursor-pointer';
+      btn.innerHTML = '<i class="fa-solid fa-bars text-sm"></i>';
+      btn.onclick = () => this.toggleMobileSidebar();
+      headerLeft.prepend(btn);
+    }
+
+    // Ẩn bớt nhãn Role dài trên thanh Header điện thoại (vì đã hiển thị sẵn trong Sidebar)
+    const roleBadgeWrap = document.getElementById('header-role-badge')?.parentElement;
+    if (roleBadgeWrap) {
+      roleBadgeWrap.classList.add('hidden', 'sm:flex');
+    }
+
+    // Tạo lớp nền mờ để chạm ra ngoài là đóng Menu điện thoại
+    if (!document.getElementById('mobile-sidebar-backdrop')) {
+      const backdrop = document.createElement('div');
+      backdrop.id = 'mobile-sidebar-backdrop';
+      backdrop.className = 'fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 hidden md:hidden';
+      backdrop.onclick = () => this.closeMobileSidebar();
+      document.body.appendChild(backdrop);
+    }
+  },
+
+  toggleMobileSidebar() {
+    const sb = document.getElementById('sidebar');
+    const backdrop = document.getElementById('mobile-sidebar-backdrop');
+    if (!sb) return;
+
+    // Đảm bảo khi mở trên điện thoại luôn hiển thị đủ chữ
+    if (AppState.sidebarCollapsed) {
+      AppState.sidebarCollapsed = false;
+      const brandText = document.getElementById('brand-text');
+      if (brandText) brandText.classList.remove('hidden');
+      document.querySelectorAll('.sidebar-hideable').forEach(el => el.classList.remove('hidden'));
+      this.renderSidebar();
+    }
+
+    const isOpen = sb.classList.toggle('mobile-open');
+    if (backdrop) backdrop.classList.toggle('hidden', !isOpen);
+  },
+
+  closeMobileSidebar() {
+    const sb = document.getElementById('sidebar');
+    const backdrop = document.getElementById('mobile-sidebar-backdrop');
+    if (sb) sb.classList.remove('mobile-open');
+    if (backdrop) backdrop.classList.add('hidden');
+  },
+
   applyAuthenticatedUser(user) {
     AppState.isAuthenticated = true;
     AppState.userName = user.fullName;
@@ -86,6 +149,7 @@ window.App = {
   },
 
   logout() {
+    this.closeMobileSidebar();
     localStorage.removeItem('yadea_active_session');
     AppState.isAuthenticated = false;
     const pwdInput = document.getElementById('loginPassword');
@@ -379,6 +443,10 @@ window.App = {
   },
 
   toggleSidebar() {
+    if (window.innerWidth < 768) {
+      this.toggleMobileSidebar();
+      return;
+    }
     AppState.sidebarCollapsed = !AppState.sidebarCollapsed;
     const sb = document.getElementById('sidebar');
     const brandText = document.getElementById('brand-text');
@@ -458,6 +526,7 @@ window.App = {
     AppState.activeModule = moduleId;
     AppState.expandedGroups[navItem.group] = true;
     
+    this.closeMobileSidebar();
     this.renderSidebar();
     this.renderCurrentModule();
   },
@@ -476,6 +545,7 @@ window.App = {
   },
 
   init3DTiltCards() {
+    if (window.innerWidth < 768) return; // Tắt hiệu ứng nghiêng 3D trên màn hình cảm ứng điện thoại
     document.querySelectorAll('.tilt-card').forEach(card => {
       card.addEventListener('mousemove', (e) => {
         const rect = card.getBoundingClientRect();

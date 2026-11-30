@@ -1,6 +1,6 @@
 // modules/admin_shops/admin_shops.list.js
 window.AdminShopsModule = {
-  activeTab: 'SHOPS', // 'SHOPS' | 'SO_INPUT'
+  activeTab: 'SHOPS', // 'SHOPS' | 'SO_INPUT' | 'PRODUCT_MIX'
   selectedYear: 2026,
   selectedMonth: 10,
   searchQuery: '',
@@ -27,7 +27,6 @@ window.AdminShopsModule = {
         console.warn('Lỗi đọc cache yadea_admin_shops_db:', e);
       }
     }
-    // Fallback an toàn nếu DefaultData chưa kịp nạp
     if (window.DefaultData && Array.isArray(window.DefaultData.mockShops) && window.DefaultData.mockShops.length > 0) {
       return window.DefaultData.mockShops;
     }
@@ -118,7 +117,6 @@ window.AdminShopsModule = {
           };
         });
         this.saveList(mapped);
-        // Tự động vẽ lại giao diện ở BẤT KỲ trang nào (Dashboard, Sellout, AdminShops) ngay khi tải xong dữ liệu từ Supabase!
         if (window.App) {
           window.App.populateHeaderAdvancedFilters();
           window.App.renderCurrentModule();
@@ -631,6 +629,203 @@ window.AdminShopsModule = {
     });
   },
 
+  // =========================================================================
+  // TAB 3: QUẢN TRỊ & IMPORT CƠ CẤU SẢN PHẨM (KẾT NỐI TRỰC TIẾP VỚI SOChartModule)
+  // =========================================================================
+  renderProductMixAdminTab(filteredShops) {
+    if (!window.SOChartModule) {
+      return `<div class="p-8 text-center text-xs text-rose-600 font-bold">Chưa nạp SOChartModule!</div>`;
+    }
+
+    window.SOChartModule.fetchProductMixFromCloudIfNeeded();
+    const dbObj = window.SOChartModule.getProductMixDB();
+    const mixData = dbObj.data || {};
+    const isImporting = window.SOChartModule.isImportingMix;
+
+    // Tổng hợp thống kê toàn bộ dữ liệu sản phẩm đã Import
+    const allPeriodsSet = new Set();
+    const modelTotals = new Map();
+    const shopRows = [];
+    let grandTotalCars = 0;
+
+    filteredShops.forEach(shop => {
+      const dvnKey = String(shop.dvn).trim().toUpperCase();
+      const sData = mixData[dvnKey];
+      if (!sData) return;
+
+      let shopTotal = 0;
+      const shopModels = {};
+
+      Object.entries(sData).forEach(([ymKey, mObj]) => {
+        allPeriodsSet.add(ymKey);
+        Object.entries(mObj || {}).forEach(([modelName, qty]) => {
+          const n = Number(qty) || 0;
+          if (n <= 0) return;
+          shopTotal += n;
+          grandTotalCars += n;
+          shopModels[modelName] = (shopModels[modelName] || 0) + n;
+          modelTotals.set(modelName, (modelTotals.get(modelName) || 0) + n);
+        });
+      });
+
+      if (shopTotal > 0) {
+        shopRows.push({
+          dvn: shop.dvn,
+          name: shop.name,
+          region: shop.region,
+          province: shop.province,
+          sale: shop.sale,
+          supervisor: shop.supervisor || shop.gdMien || '',
+          total: shopTotal,
+          models: shopModels
+        });
+      }
+    });
+
+    shopRows.sort((a, b) => b.total - a.total);
+    const rankedModels = Array.from(modelTotals.entries())
+      .map(([model, qty]) => ({
+        model,
+        qty,
+        pct: grandTotalCars > 0 ? ((qty / grandTotalCars) * 100).toFixed(1) : '0.0'
+      }))
+      .sort((a, b) => b.qty - a.qty);
+
+    const periodsList = Array.from(allPeriodsSet).sort().reverse();
+
+    return `
+      <input
+        id="so-product-mix-file-input"
+        type="file"
+        accept=".xlsx, .xls, .csv"
+        class="hidden"
+        onchange="SOChartModule.handleProductMixFileUpload(event)"
+      />
+
+      <div class="p-5 bg-indigo-50/60 dark:bg-slate-800/50 border-b border-indigo-100 flex flex-wrap items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-black uppercase">
+              IMPORT PRODUCT MIX
+            </span>
+            <h4 class="font-extrabold text-sm text-slate-900 uppercase">
+              Quản Trị & Import Dữ Liệu Cơ Cấu Sản Phẩm (Tự Động Rút Gọn Tên Xe)
+            </h4>
+          </div>
+          <p class="text-xs text-slate-500">
+            Tải lên file Excel chi tiết xuất từ Cloud Sale (cột <code>录单时间</code>, <code>门店编码</code> DVN, <code>车型名称</code> Tên xe). Dữ liệu sau khi nạp sẽ tự động vẽ <strong>Biểu đồ Tròn</strong> bên mục <strong>8. Biểu đồ S.O</strong>.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          ${dbObj.updatedAt ? `
+            <span class="px-3 py-2 rounded-xl bg-white border border-emerald-200 text-emerald-700 font-bold">
+              <i class="fa-solid fa-cloud-check mr-1"></i> Cập nhật: ${dbObj.updatedAt}
+            </span>
+          ` : ''}
+
+          <button
+            type="button"
+            onclick="SOChartModule.triggerProductMixImport()"
+            class="btn-3d-orange px-5 py-2.5 rounded-xl font-extrabold flex items-center gap-2 cursor-pointer"
+          >
+            <i class="fa-solid ${isImporting ? 'fa-spinner fa-spin' : 'fa-file-import'}"></i>
+            <span>${isImporting ? 'Đang xử lý file Excel...' : 'Chọn File Excel Chi Tiết Sản Phẩm'}</span>
+          </button>
+
+          <button
+            type="button"
+            onclick="App.navigate('so_chart')"
+            class="px-4 py-2.5 rounded-xl bg-[#111625] hover:bg-slate-800 text-white font-extrabold flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <i class="fa-solid fa-chart-pie text-amber-400"></i>
+            <span>Xem Biểu Đồ Tròn (Mục 8)</span>
+          </button>
+        </div>
+      </div>
+
+      ${grandTotalCars > 0 ? `
+        <div class="p-5 space-y-5">
+          <!-- Tóm tắt các dòng xe đã rút gọn -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+            <div class="p-3.5 rounded-2xl bg-orange-50 border border-orange-200">
+              <div class="text-[10px] font-extrabold uppercase text-slate-500">TỔNG XE ĐÃ ĐỒNG BỘ</div>
+              <div class="text-xl font-black font-mono text-[#F26522] mt-1">${grandTotalCars.toLocaleString()} xe</div>
+              <div class="text-[10px] text-slate-500 mt-0.5">${shopRows.length} cửa hàng có dữ liệu</div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-blue-50 border border-blue-200">
+              <div class="text-[10px] font-extrabold uppercase text-slate-500">SỐ DÒNG XE (ĐÃ RÚT GỌN)</div>
+              <div class="text-xl font-black font-mono text-blue-600 mt-1">${rankedModels.length} mẫu</div>
+              <div class="text-[10px] text-slate-500 mt-0.5 truncate">Kỳ: ${periodsList.slice(0, 3).join(', ')}</div>
+            </div>
+
+            ${rankedModels.slice(0, 4).map((m, idx) => `
+              <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <div class="text-[10px] font-extrabold uppercase text-slate-400">TOP ${idx + 1} • ${m.model}</div>
+                <div class="text-lg font-black font-mono text-slate-900 mt-1">${m.qty.toLocaleString()} xe</div>
+                <div class="text-[10px] font-bold text-emerald-600 mt-0.5">Tỷ trọng: ${m.pct}%</div>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Bảng kiểm tra cơ cấu sản phẩm từng Shop -->
+          <div class="overflow-x-auto max-h-[52vh] rounded-xl border border-slate-200">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-100 text-slate-700 uppercase font-extrabold border-b">
+                <tr>
+                  <th class="py-3 px-4">Khu Vực</th>
+                  <th class="py-3 px-3">Mã DVN</th>
+                  <th class="py-3 px-4">Tên Đại Lý</th>
+                  <th class="py-3 px-3">Sale / Giám Sát</th>
+                  <th class="py-3 px-3 text-right text-[#F26522]">Tổng Xe</th>
+                  <th class="py-3 px-4">Cơ Cấu Các Dòng Xe Đã Bán (Tên Ngắn Gọn)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${shopRows.map(sh => {
+                  const tags = Object.entries(sh.models)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([mName, cnt]) => {
+                      const pct = sh.total > 0 ? Math.round((cnt / sh.total) * 100) : 0;
+                      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-mono font-bold mr-1 mb-1"><strong class="text-[#F26522] font-sans">${mName}:</strong> ${cnt} (${pct}%)</span>`;
+                    }).join('');
+
+                  return `
+                    <tr class="hover:bg-orange-50/30 transition">
+                      <td class="py-2.5 px-4 font-extrabold text-orange-600">${sh.region || ''}</td>
+                      <td class="py-2.5 px-3 font-mono font-black text-blue-600">${sh.dvn}</td>
+                      <td class="py-2.5 px-4 font-bold text-slate-900">
+                        ${sh.name}
+                        <div class="text-[10px] text-slate-400 font-normal">${sh.province || ''}</div>
+                      </td>
+                      <td class="py-2.5 px-3 text-[11px]">
+                        <div class="font-bold text-slate-800">${sh.sale}</div>
+                        <div class="text-slate-400">GS: ${sh.supervisor}</div>
+                      </td>
+                      <td class="py-2.5 px-3 text-right font-mono font-black text-sm text-[#F26522]">${sh.total.toLocaleString()}</td>
+                      <td class="py-2.5 px-4">${tags}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : `
+        <div class="p-12 text-center space-y-3">
+          <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto text-2xl">
+            <i class="fa-solid fa-file-Waveform fa-file-excel"></i>
+          </div>
+          <div class="text-sm font-extrabold text-slate-800 uppercase">Chưa Có Dữ Liệu Cơ Cấu Sản Phẩm</div>
+          <p class="text-xs text-slate-500 max-w-lg mx-auto">
+            Bấm nút <strong>"Chọn File Excel Chi Tiết Sản Phẩm"</strong> màu cam ở trên để tải file Excel xuất từ hệ thống. Hệ thống sẽ tự động cắt bỏ màu sắc trong ngoặc và đồng bộ sang biểu đồ tròn ở mục 8.
+          </p>
+        </div>
+      `}
+    `;
+  },
+
   render() {
     this.ensureXLSXLoaded();
     this.fetchFromSupabaseIfNeeded();
@@ -657,14 +852,14 @@ window.AdminShopsModule = {
         onchange="AdminShopsModule.handleMonthlySOFileUpload(event)"
       />
 
-      <!-- KHỐI HEADER & CHUYỂN 2 TAB -->
+      <!-- KHỐI HEADER & CHUYỂN 3 TAB TRONG MỤC 12. DANH SÁCH SHOP -->
       <div class="card-3d p-6 mb-6 bg-white flex flex-col items-center justify-between space-y-5 rounded-2xl shadow-sm border border-slate-100">
         <div class="text-center space-y-1">
-          <h2 class="text-2xl font-black text-[#172033]">Quản Trị Hệ Thống Cửa Hàng & Sản Lượng Sell-Out</h2>
-          <p class="text-xs text-slate-500 font-medium">Tách biệt Danh sách Shop cố định và Nhập liệu S.O theo từng Tháng / Năm (2025 - 2028)</p>
+          <h2 class="text-2xl font-black text-[#172033]">Quản Trị Hệ Thống Cửa Hàng, Sell-Out & Cơ Cấu Sản Phẩm</h2>
+          <p class="text-xs text-slate-500 font-medium">Tách biệt Danh sách Shop cố định, Nhập liệu S.O theo Tháng và Import Cơ cấu dòng xe (2025 - 2028)</p>
         </div>
 
-        <div class="flex flex-wrap items-center justify-center gap-3 bg-slate-100 p-1.5 rounded-2xl border border-slate-200/80">
+        <div class="flex flex-wrap items-center justify-center gap-2.5 bg-slate-100 p-1.5 rounded-2xl border border-slate-200/80">
           <button
             onclick="AdminShopsModule.switchTab('SHOPS')"
             class="px-5 py-2.5 rounded-xl font-extrabold text-xs flex items-center gap-2 transition cursor-pointer ${
@@ -687,6 +882,18 @@ window.AdminShopsModule = {
           >
             <i class="fa-solid fa-chart-column"></i>
             <span>2. Nhập Liệu Sell-Out (Theo Tháng / Năm)</span>
+          </button>
+
+          <button
+            onclick="AdminShopsModule.switchTab('PRODUCT_MIX')"
+            class="px-5 py-2.5 rounded-xl font-extrabold text-xs flex items-center gap-2 transition cursor-pointer ${
+              this.activeTab === 'PRODUCT_MIX'
+                ? 'bg-indigo-600 text-white shadow-md'
+                : 'text-slate-600 hover:text-slate-900'
+            }"
+          >
+            <i class="fa-solid fa-chart-pie text-amber-300"></i>
+            <span>3. Import Cơ Cấu Sản Phẩm (Theo Xe)</span>
           </button>
         </div>
 
@@ -715,7 +922,11 @@ window.AdminShopsModule = {
         <div class="p-4 border-b flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <h3 class="font-bold text-[#172033]">
-              ${this.activeTab === 'SHOPS' ? 'Thông Tin Cửa Hàng Hệ Thống' : `Bảng Nhập Sell-Out Tháng ${this.selectedMonth}/${this.selectedYear}`}
+              ${this.activeTab === 'SHOPS'
+                ? 'Thông Tin Cửa Hàng Hệ Thống'
+                : this.activeTab === 'SO_INPUT'
+                ? `Bảng Nhập Sell-Out Tháng ${this.selectedMonth}/${this.selectedYear}`
+                : 'Dữ Liệu Cơ Cấu Sản Phẩm Theo Cửa Hàng'}
             </h3>
             <span class="px-3 py-1 rounded-md bg-blue-50 text-blue-600 font-bold text-xs">
               ${filteredShops.length} / ${allShops.length} Shop
@@ -762,7 +973,11 @@ window.AdminShopsModule = {
           </div>
         </div>
 
-        ${this.activeTab === 'SO_INPUT' && this.renderSOInputTab ? this.renderSOInputTab(filteredShops) : `
+        ${this.activeTab === 'SO_INPUT' && this.renderSOInputTab
+          ? this.renderSOInputTab(filteredShops)
+          : this.activeTab === 'PRODUCT_MIX'
+          ? this.renderProductMixAdminTab(filteredShops)
+          : `
           <div class="overflow-x-auto max-h-[65vh]">
             <table class="w-full text-left border-collapse text-xs">
               <thead class="sticky top-0 z-20 shadow-sm">
